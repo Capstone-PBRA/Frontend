@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-heading: var(--font-lora);
+}
+
+@theme {
+  --color-warm-ivory: #F7F4EA;
+  --color-soft-beige: #EEEBDC;
+  --color-surface: #FCFAF4;
+  --color-forest-green: #455942;
+  --color-deep-green: #263D2B;
+  --color-soft-sage: #DDE7D2;
+  --color-muted-grey: #6D6F63;
+  --color-dark-text: #343B32;
+  --color-sand: #E5DDC9;
+}
