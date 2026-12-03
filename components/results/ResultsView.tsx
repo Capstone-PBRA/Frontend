@@ -4,14 +4,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, Flame, PlugZap, Sun, Wind, Zap, type LucideIcon } from "lucide-react";
-
-// Sample values that will be replaced with the calculation engine's response once the backend is connected
-const SAMPLE = {
-  energyUsed: 26860,        // kWh / year
-  energyGenerated: 6708,    // kWh / year
-  heatingIntensity: 88,     // kWh / m² / year
-  topHeatLoss: { label: "Air leakage + ventilation", share: 36, priority: "Envelope & airtightness priority" },
-};
+import type { ResultsData } from "@/lib/api/results";
 
 const fmt = (n: number) => n.toLocaleString("en-CA");
 
@@ -51,13 +44,15 @@ function StatCard({ icon, title, value, unit, note }: {
   );
 }
 
-export default function ResultsView() {
+export default function ResultsView({ data, sample = false }: { data: ResultsData; sample?: boolean }) {
   const [tab, setTab] = useState<"summary" | "details">("summary");
 
-  const { energyUsed, energyGenerated, heatingIntensity, topHeatLoss } = SAMPLE;
+  const { energyUsed, energyGenerated, heatingIntensity, topHeatLoss, priority, statusLabel, projectId } = data;
   const stillNeeded = Math.max(energyUsed - energyGenerated, 0);
-  const generatedPct = Math.min(Math.round((energyGenerated / energyUsed) * 100), 100);
-  const deficitPct = 100 - generatedPct;
+  const coveredPct = energyUsed > 0 ? Math.round((energyGenerated / energyUsed) * 100) : 0;
+  const barPct = Math.min(coveredPct, 100);
+  const pastNetZero = coveredPct >= 100; // a real run can generate MORE than it uses
+  const headlinePct = pastNetZero ? coveredPct - 100 : 100 - coveredPct;
 
   return (
     <div className="space-y-10">
@@ -83,28 +78,32 @@ export default function ResultsView() {
           {/* Net-zero gap */}
           <section className="rounded-2xl border border-sand bg-surface p-8">
             <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-              <p className="flex items-baseline gap-3">
-                <span className="text-7xl text-deep-green tabular-nums">{deficitPct}%</span>
-                <span className="text-xl italic text-muted-grey">from net zero</span>
-              </p>
+              <div>
+                <span className="inline-flex rounded-full bg-soft-sage px-4 py-1.5 text-sm text-deep-green">{statusLabel}</span>
+                <p className="mt-4 flex items-baseline gap-3">
+                  <span className="text-7xl text-deep-green tabular-nums">{headlinePct}%</span>
+                  <span className="text-xl italic text-muted-grey">{pastNetZero ? "past net zero" : "from net zero"}</span>
+                </p>
+              </div>
               <p className="max-w-sm text-muted-grey">
-                Your house generates {generatedPct}% of the energy it uses each year. The remaining{" "}
-                {deficitPct}% must come from other sources.
+                {pastNetZero
+                  ? `Your house generates ${coveredPct}% of the energy it uses each year.`
+                  : `Your house generates ${coveredPct}% of the energy it uses each year. The remaining ${headlinePct}% must come from other sources.`}
               </p>
             </div>
             <div
               role="progressbar"
               aria-label="Share of yearly energy generated on site"
-              aria-valuenow={generatedPct}
+              aria-valuenow={barPct}
               aria-valuemin={0}
               aria-valuemax={100}
               className="mt-8 h-3 overflow-hidden rounded-full bg-soft-beige"
             >
-              <div className="h-full rounded-full bg-forest-green" style={{ width: `${generatedPct}%` }} />
+              <div className="h-full rounded-full bg-forest-green" style={{ width: `${barPct}%` }} />
             </div>
             <div className="mt-2 flex justify-between text-sm text-muted-grey">
-              <span>{generatedPct}% generated</span>
-              <span>{deficitPct}% deficit</span>
+              <span>{coveredPct}% generated</span>
+              <span>{pastNetZero ? "Surplus" : `${headlinePct}% deficit`}</span>
             </div>
           </section>
 
@@ -145,15 +144,21 @@ export default function ResultsView() {
               {/* Biggest heat loss */}
               <article className={cardClass}>
                 <CardHeader icon={Wind} title="Where the most heat escapes" />
-                <p className="mt-6 text-3xl text-deep-green">{topHeatLoss.label}</p>
-                <p className="mt-2 text-muted-grey">
-                  Accounts for <span className="text-dark-text">{topHeatLoss.share}%</span> of the house&apos;s total heat loss.
-                </p>
-                <CardFooter>
-                  <span className="inline-flex rounded-full bg-soft-sage px-5 py-2.5 text-deep-green">
-                    {topHeatLoss.priority}
-                  </span>
-                </CardFooter>
+                {topHeatLoss ? (
+                  <>
+                    <p className="mt-6 text-3xl text-deep-green">{topHeatLoss.label}</p>
+                    <p className="mt-2 text-muted-grey">
+                      Accounts for <span className="text-dark-text">{topHeatLoss.share}%</span> of the house&apos;s total heat loss.
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-6 text-muted-grey">No heat-loss breakdown for this run.</p>
+                )}
+                {priority && (
+                  <CardFooter>
+                    <span className="inline-flex rounded-full bg-soft-sage px-5 py-2.5 text-deep-green">{priority}</span>
+                  </CardFooter>
+                )}
               </article>
             </div>
           </section>
@@ -166,9 +171,16 @@ export default function ResultsView() {
 
       {/* Footer actions */}
       <div className="flex flex-col gap-6 border-t border-sand pt-6 md:flex-row md:items-center md:justify-between">
+        {sample ? (
+          <p className="text-sm italic text-muted-grey">
+            Sample values only. Run an estimate from the Inputs page to see your house.
+          </p>
+        ) : (
+          <span />
+        )}
         <div className="flex gap-4">
           <Link
-            href="/inputs"
+            href={projectId ? `/inputs?project=${projectId}` : "/inputs"}
             className="flex items-center gap-2 rounded-full border border-sand px-6 py-3 text-dark-text transition-colors hover:bg-soft-beige"
           >
             <ChevronLeft className="size-4" /> Back to Inputs

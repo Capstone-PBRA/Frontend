@@ -27,7 +27,7 @@ export function SelectField({
       <label htmlFor={id} className="block text-xl text-dark-text">{label}</label>
       <div className="relative">
         <select id={id} name={id} className={`${control} appearance-none pr-12`} {...props}>
-          <option value="" disabled>{placeholder}</option>
+          <option value="" disabled={props.required}>{placeholder}</option>
           {options.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
